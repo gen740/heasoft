@@ -11,11 +11,17 @@
     flake-parts.lib.mkFlake { inherit inputs; } rec {
       systems = [
         "x86_64-linux"
+        "aarch64-linux"
         "aarch64-darwin"
         "x86_64-darwin"
       ];
 
       flake = {
+        overlays.default = final: _prev: {
+          heasoft = final.callPackage ./src/pkgs/heasoft.nix { };
+          xmmsas = final.callPackage ./src/pkgs/xmmsas.nix { };
+          caldb = final.callPackage ./src/pkgs/caldb.nix { };
+        };
         flakeModules = {
           heasoft = import ./src/heasoft.nix { };
           xmmsas = import ./src/xmmsas.nix { };

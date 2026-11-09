@@ -16,8 +16,25 @@ official HEASARC/ESA servers. It does **not** redistribute that software — see
 ## Supported systems
 
 - `x86_64-linux`
+- `aarch64-linux` (`xmmsas` runs under emulation; see below)
 - `aarch64-darwin`
 - `x86_64-darwin`
+
+### XMM-SAS on aarch64-linux
+
+ESA ships no aarch64-linux build of SAS. On `aarch64-linux`, `xmmsas` uses the
+x86_64-linux tarball, relinked against x86_64-linux libraries from nixpkgs, and
+the binaries run through qemu-user. Both the machine that builds it (a few
+x86_64-linux dependencies are not in the binary cache) and the machine that
+runs SAS must be able to execute x86_64 ELF binaries via binfmt_misc, e.g. on
+NixOS:
+
+```nix
+boot.binfmt.emulatedSystems = [ "x86_64-linux" ];
+```
+
+Expect SAS tasks to be noticeably slower than on native hardware (roughly 2x
+for compiled code, much more for interpreter-heavy work).
 
 > **Note:** HEASoft is built from source and the XMM-SAS binary tarballs are
 > patched for the Nix store, so the first build can take a while.
@@ -35,6 +52,36 @@ override the upstream source (version / URL / hash).
 $ nix build github:gen740/heasoft#heasoft
 $ nix build github:gen740/heasoft#xmmsas
 $ nix build github:gen740/heasoft#caldb
+```
+
+### Overriding the upstream source with `.override`
+
+Each package is built with `callPackage`, so the source can be swapped with
+`.override` directly from `packages.<system>.*`:
+
+```nix
+inputs.heasoft.packages.${system}.heasoft.override {
+  heasoftSrc = {
+    version = "6.36";
+    url = "https://heasarc.gsfc.nasa.gov/FTP/software/lheasoft/lheasoft6.36/heasoft-6.36src.tar.gz";
+    sha256 = "sha256-9QkjHxyPqNyaqsPZDRRs5ogGUT1V/g8OHRZQjplUvos=";
+  };
+}
+```
+
+- `heasoft.override { heasoftSrc = { version; url; sha256; }; }`
+- `xmmsas.override { xmmsasSrc = { <system> = { version; url; sha256; }; }; }`
+- `caldb.override { caldbSrc = { url; sha256; }; caldbData = [ { url; sha256; } ]; }`
+
+### As an overlay
+
+`overlays.default` adds `heasoft`, `xmmsas`, and `caldb` to your own nixpkgs:
+
+```nix
+pkgs = import nixpkgs {
+  inherit system;
+  overlays = [ inputs.heasoft.overlays.default ];
+};
 ```
 
 ### Importing the flake modules into your own flake
@@ -58,7 +105,7 @@ $ nix build github:gen740/heasoft#caldb
 
 This adds `heasoft`, `xmmsas`, and `caldb` to `perSystem.packages`.
 
-### Overriding the upstream source
+### Overriding the upstream source in the flake modules
 
 Use `mkFlakeModules.*` to pin a different version, URL, or hash:
 
@@ -74,8 +121,8 @@ imports = [
 ];
 ```
 
-`xmmsas.mkFlakeModules.xmmsas` takes a per-system `xmmsasSrc` attrset, and
-`caldb.mkFlakeModules.caldb` accepts `caldbSrc` plus a `caldbData` list of
+`mkFlakeModules.xmmsas` takes a per-system `xmmsasSrc` attrset, and
+`mkFlakeModules.caldb` accepts `caldbSrc` plus a `caldbData` list of
 `{ url; sha256; }` calibration archives to unpack alongside the setup files.
 
 ## Environment setup
@@ -112,10 +159,11 @@ $ echo $CALDB       # CALDB root
 ## Repository layout
 
 ```
-flake.nix                 # flake-parts entry point, wires the three modules
-src/heasoft.nix           # HEASoft derivation (built from source)
-src/xmmsas.nix            # XMM-SAS derivation (binary tarball, store-patched)
-src/caldb.nix             # CALDB setup files (+ optional calibration data)
+flake.nix                 # flake-parts entry point: packages, overlay, modules
+src/pkgs/heasoft.nix      # HEASoft derivation (built from source)
+src/pkgs/xmmsas.nix       # XMM-SAS derivation (binary tarball, store-patched)
+src/pkgs/caldb.nix        # CALDB setup files (+ optional calibration data)
+src/{heasoft,xmmsas,caldb}.nix  # flake modules wrapping src/pkgs/* via callPackage
 src/*-setup-hook.sh       # environment hooks (HEADAS / SAS_DIR / CALDB)
 src/*.patch               # build fixes applied during the HEASoft build
 ```
