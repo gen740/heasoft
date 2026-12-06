@@ -5,13 +5,21 @@ derivations:
 
 | Package   | Upstream                              | Version (default) |
 | --------- | ------------------------------------- | ----------------- |
-| `heasoft` | NASA/GSFC HEASARC — HEASoft           | 6.36              |
+| `heasoft` | NASA/GSFC HEASARC — HEASoft           | 6.37.1            |
 | `xmmsas`  | ESA — XMM-Newton SAS                  | 22.1.0            |
 | `caldb`   | NASA/GSFC HEASARC — CALDB setup files | —                 |
 
 The flake builds the software from sources/binaries downloaded directly from the
 official HEASARC/ESA servers. It does **not** redistribute that software — see
 [License](#license) below.
+
+### XSPEC model data
+
+Starting with HEASoft 6.37, XSPEC spectral model data are distributed separately.
+Use `ftgetmodeldata` with `localdir` pointing to a writable directory. In XSPEC,
+run `xset mdatadir /path/to/model/data/` to use the downloaded files. The
+[HEASARC model data guide](https://heasarc.gsfc.nasa.gov/docs/software/xspec/modeldata.html)
+lists the files and versions available for each model.
 
 ## Supported systems
 
