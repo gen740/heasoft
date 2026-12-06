@@ -42,7 +42,7 @@ let
       astropy
       scipy
       matplotlib
-    ]
+    ] ++ lib.optional (lib.versionAtLeast heasoftSrc.version "6.37") ps.hatchling
   );
   mergedXlibs = buildEnv {
     name = "merged-xlibs";
