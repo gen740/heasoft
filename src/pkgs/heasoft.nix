@@ -27,12 +27,13 @@
   hostname,
   # Override with `heasoft.override { heasoftSrc = { version; url; sha256; }; }`.
   heasoftSrc ? {
-    version = "6.36";
-    url = "https://heasarc.gsfc.nasa.gov/FTP/software/lheasoft/lheasoft6.36/heasoft-6.36src.tar.gz";
-    sha256 = "sha256-9QkjHxyPqNyaqsPZDRRs5ogGUT1V/g8OHRZQjplUvos=";
+    version = "6.37.1";
+    url = "https://heasarc.gsfc.nasa.gov/FTP/software/lheasoft/lheasoft6.37.1/heasoft-6.37.1src.tar.gz";
+    sha256 = "sha256-6Yd7STN0OtL1Myi0A04laUQxu8tgFvULAyi7+oSiVmI=";
   },
 }:
 let
+  cxxStandard = if lib.versionAtLeast heasoftSrc.version "6.37.1" then "c++17" else "c++14";
   heasoftPython = python3.withPackages (
     ps: with ps; [
       setuptools
@@ -75,10 +76,9 @@ stdenv.mkDerivation {
     patchelf
     gfortran
   ];
-  patches = [
-    ../heasoftpy-install.patch
-    ../xspec-model-copy-component-groups.patch
-  ];
+  # XSPEC 13.0.1 includes the component-group copy fix.
+  patches = [ ../heasoftpy-install.patch ]
+    ++ lib.optional (lib.versionOlder heasoftSrc.version "6.37.1") ../xspec-model-copy-component-groups.patch;
   buildInputs = [
     curl.dev
     readline
@@ -103,16 +103,24 @@ stdenv.mkDerivation {
       --replace-fail '/bin/ls' 'ls'
     substituteInPlace swift/xrt/tasks/xrtpipeline/xrtpipeline \
       --replace-fail '/bin/cp' 'cp'
-    substituteInPlace ftools/xselect/xselflib/xsel_utils.f \
-      --replace-fail "'/bin/rm -f '" "'rm -f '" \
-      --replace-fail "'/bin/mv \"'" "'mv \"'"
-    substituteInPlace ftools/xselect/xselflib/xsel_unix.f \
-      --replace-fail "'/bin/cp \"'" "'cp \"'" \
-      --replace-fail "'/bin/rm -f '" "'rm -f '" \
-      --replace-fail "'/bin/mv -f \"'" "'mv -f \"'" \
-      --replace-fail "'/bin/cat '" "'cat '"
-    substituteInPlace ftools/xselect/xselflib/xsel_unix_c.c \
-      --replace-fail '"/bin/ls "' '"ls "'
+    xselflib=ftools/xselect/xselflib
+    if [ -f "$xselflib/xsel_utils.cxx" ]; then
+      xsel_ext=cxx
+      xsel_c_ext=cxx
+    else
+      xsel_ext=f
+      xsel_c_ext=c
+    fi
+    substituteInPlace "$xselflib/xsel_utils.$xsel_ext" \
+      --replace-fail '/bin/rm -f ' 'rm -f ' \
+      --replace-fail '/bin/mv ' 'mv '
+    substituteInPlace "$xselflib/xsel_unix.$xsel_ext" \
+      --replace-fail '/bin/cp ' 'cp ' \
+      --replace-fail '/bin/rm -f ' 'rm -f ' \
+      --replace-fail '/bin/mv -f ' 'mv -f ' \
+      --replace-fail '/bin/cat ' 'cat '
+    substituteInPlace "$xselflib/xsel_unix_c.$xsel_c_ext" \
+      --replace-fail '/bin/ls ' 'ls '
     patchShebangs .
   '';
   makeFlags = [ "--no-print-directory" ];
@@ -121,7 +129,7 @@ stdenv.mkDerivation {
     export FC=${gfortran}/bin/gfortran
     export FCFLAGS="$FCFLAGS -O2"
     export CFLAGS="$CFLAGS -O2 -I${xorgproto}/include"
-    export CXXFLAGS="$CXXFLAGS -O2 -std=c++14 -L${libX11}/lib"
+    export CXXFLAGS="$CXXFLAGS -O2 -std=${cxxStandard} -L${libX11}/lib"
     export LDFLAGS="$LDFLAGS -L${mergedXlibs}/lib -L${lib.getLib gfortran.cc}/lib -lgfortran -L${openblas}/lib -lcblas"
     # HEASoft's sub-makes ignore the *FLAGS above, so warnings still
     # flood the log. NIX_CFLAGS_COMPILE is appended by the cc/gfortran
